@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Speed Motors Stock</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,Roboto,Arial,sans-serif;background:#f2f2f7;color:#111;padding-bottom:80px}
+header{background:#0a84ff;color:#fff;padding:14px 16px;font-size:20px;font-weight:600}
+.page{display:none;padding:12px}.page.active{display:block}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ddd}
+nav button{flex:1;padding:18px 4px;border:0;background:none;font-size:14px;color:#555}
+nav button.active{color:#0a84ff;font-weight:600}
+input,select{width:100%;padding:12px;margin:6px 0;border:1px solid #ccc;border-radius:10px;font-size:16px}
+.btn{width:100%;padding:13px;border:0;border-radius:10px;background:#0a84ff;color:#fff;font-size:16px;margin-top:8px}
+.card{background:#fff;border-radius:12px;padding:12px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.qty{font-size:22px;font-weight:700}
+.out{color:#d70015}.low{color:#c97700}.ok{color:#1c7c30}
+.small{font-size:13px;color:#666}
+.mini{padding:8px 14px;border:0;border-radius:8px;background:#e5e5ea;color:#111;font-size:16px;margin-left:6px}
+.stats{display:flex;gap:8px}.stats .card{flex:1;text-align:center}
+.bar{height:14px;background:#0a84ff;border-radius:7px;margin-top:6px}
+</style>
+</head>
+<body>
+<header>Speed Motors Stock</header>
+<div id="home" class="page active">
+<div class="stats">
+<div class="card"><div class="qty" id="sTotal">0</div><div class="small">Parts</div></div>
+<div class="card"><div class="qty low" id="sLow">0</div><div class="small">Low</div></div>
+<div class="card"><div class="qty out" id="sOut">0</div><div class="small">Out</div></div>
+</div>
+<h3>Stock by category</h3>
+<div id="chart"></div>
+</div>
+<div id="parts" class="page">
+<input id="q" placeholder="Search part number, name, brand, vehicle" oninput="renderList()">
+<select id="filter" onchange="renderList()"><option value="all">All parts</option><option value="low">Low stock</option><option value="out">Out of stock</option></select>
+<div id="list"></div>
+</div>
+<div id="add" class="page">
+<input id="fNo" placeholder="Part number">
+<input id="fName" placeholder="Part name">
+<input id="fBrand" placeholder="Brand">
+<input id="fCat" placeholder="Category (brakes, filters...)">
+<input id="fVeh" placeholder="Vehicle (make, model, year)">
+<input id="fQty" type="number" placeholder="Quantity in stock">
+<input id="fMin" type="number" placeholder="Minimum stock level">
+<input id="fLoc" placeholder="Shelf or rack">
+<button class="btn" onclick="addPart()">Save part</button>
+</div>
+<div id="more" class="page">
+<button class="btn" onclick="exportData()">Export backup</button>
+<p class="small">To restore, choose a backup file below.</p>
+<input type="file" accept=".json" onchange="importData(event)">
+</div>
+<nav>
+<button class="active" onclick="showPage('home',this)">Home</button>
+<button onclick="showPage('parts',this)">Parts</button>
+<button onclick="showPage('add',this)">Add</button>
+<button onclick="showPage('more',this)">Backup</button>
+</nav>
+<script>
+const $=id=>document.getElementById(id);
+let parts=[];
+try{parts=JSON.parse(localStorage.getItem('parts')||'[]')}catch(e){}
+function save(){localStorage.setItem('parts',JSON.stringify(parts))}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function st(p){return p.qty<=0?'out':(p.qty<=p.min?'low':'ok')}
+function showPage(id,btn){
+document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+$(id).classList.add('active');
+document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+btn.classList.add('active');
+refresh();
+}
+function addPart(){
+const v=id=>$(id).value.trim();
+if(!v('fNo')||!v('fName')){alert('Part number and name are needed');return}
+if(parts.some(p=>p.no.toLowerCase()===v('fNo').toLowerCase())){alert('This part number already exists');return}
+parts.push({no:v('fNo'),name:v('fName'),brand:v('fBrand'),cat:v('fCat')||'Other',veh:v('fVeh'),qty:+v('fQty')||0,min:+v('fMin')||0,loc:v('fLoc')});
+save();
+document.querySelectorAll('#add input').forEach(i=>i.value='');
+alert('Saved');
+}
+function changeQty(i,d){parts[i].qty=Math.max(0,parts[i].qty+d);save();refresh()}
+function renderList(){
+const q=$('q').value.toLowerCase(),f=$('filter').value;
+const label={out:'OUT OF STOCK',low:'Low stock',ok:'In stock'};
+const html=parts.map((p,i)=>{
+const s=st(p);
+if(!(p.no+' '+p.name+' '+p.brand+' '+p.veh).toLowerCase().includes(q)||(f!=='all'&&s!==f))return'';
+return `<div class="card"><div class="row"><div><b>${esc(p.name)}</b><div class="small">${esc(p.no)} | ${esc(p.brand)} | ${esc(p.cat)}</div><div class="small">${esc(p.veh)} ${p.loc?'| '+esc(p.loc):''}</div></div><div class="qty ${s}">${p.qty}</div></div><div class="row" style="margin-top:8px"><span class="small ${s}">${label[s]}</span><span><button class="mini" onclick="changeQty(${i},-1)">-1</button><button class="mini" onclick="changeQty(${i},1)">+1</button><button class="mini" onclick="changeQty(${i},10)">+10</button></span></div></div>`;
+}).join('');
+$('list').innerHTML=html||'<p class="small">No parts found</p>';
+}
+function refresh(){
+$('sTotal').textContent=parts.length;
+$('sLow').textContent=parts.filter(p=>st(p)==='low').length;
+$('sOut').textContent=parts.filter(p=>st(p)==='out').length;
+const cats=Object.create(null);
+parts.forEach(p=>cats[p.cat]=(cats[p.cat]||0)+p.qty);
+const max=Math.max(1,...Object.values(cats));
+$('chart').innerHTML=Object.entries(cats).map(([c,n])=>`<div class="card"><div class="row"><span>${esc(c)}</span><b>${n}</b></div><div class="bar" style="width:${n/max*100}%"></div></div>`).join('')||'<p class="small">No data yet</p>';
+renderList();
+}
+function exportData(){
+const a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([JSON.stringify(parts)],{type:'application/json'}));
+a.download='parts-backup.json';
+a.click();
+}
+function importData(e){
+const r=new FileReader();
+r.onload=()=>{try{parts=JSON.parse(r.result);save();refresh();alert('Restored')}catch(err){alert('This is not a valid backup file')}};
+r.readAsText(e.target.files[0]);
+}
+refresh();
+</script>
+</body>
+</html>
